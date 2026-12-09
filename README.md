@@ -129,6 +129,54 @@ A aplicação possui serviços responsáveis pela execução das regras de negó
 
 O pedido também pode ser cancelado enquanto estiver em `CREATED` ou `COLLECTED`.
 
+## API REST
+
+O Order Service disponibiliza endpoints REST para gerenciamento de clientes, endereços e pedidos.
+
+### Clientes
+
+| Método | Endpoint | Descrição |
+|---|---|---|
+| POST | `/api/customers` | Cadastrar cliente |
+| GET | `/api/customers/{id}` | Consultar cliente por ID |
+
+### Endereços
+
+| Método | Endpoint | Descrição |
+|---|---|---|
+| POST | `/api/addresses` | Cadastrar endereço |
+| GET | `/api/addresses/{id}` | Consultar endereço por ID |
+
+### Pedidos
+
+| Método | Endpoint | Descrição |
+|---|---|---|
+| POST | `/api/orders` | Criar pedido |
+| GET | `/api/orders/{id}` | Consultar pedido por ID |
+| GET | `/api/orders/tracking/{trackingCode}` | Consultar pedido pelo código de rastreamento |
+| GET | `/api/orders` | Listar pedidos do usuário com paginação |
+| PATCH | `/api/orders/{id}/status` | Atualizar status do pedido |
+| GET | `/api/orders/{id}/history` | Consultar histórico de movimentações |
+
+### Identificação do usuário
+
+Durante a etapa inicial de desenvolvimento, os endpoints de criação e listagem de pedidos recebem o UUID do usuário pelo cabeçalho `X-User-Id`.
+
+Esse mecanismo é temporário e será substituído pela identificação do usuário autenticado durante a integração com Spring Security e JWT.
+
+### Paginação
+
+Os endpoints de listagem aceitam os parâmetros:
+
+- `page`: número da página, iniciando em zero.
+- `size`: quantidade de registros por página, entre 1 e 100.
+
+### Validação e tratamento de erros
+
+A API utiliza Jakarta Bean Validation para validar os dados recebidos e `GlobalExceptionHandler` para padronizar as respostas de erro.
+
+Os erros incluem timestamp, código HTTP, descrição, mensagem, caminho da requisição e, quando aplicável, os campos que falharam na validação.
+
 ## Development Progress
 
 - [x] Initial project structure.

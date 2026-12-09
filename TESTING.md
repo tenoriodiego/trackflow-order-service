@@ -68,3 +68,19 @@ Os testes da camada de serviços utilizam JUnit 5 e Mockito.
 
 ```bash
 ./mvnw -Dtest=CustomerServiceTest,AddressServiceTest,TrackingCodeGeneratorTest,OrderServiceTest test
+
+## Testes da API e validações
+
+A etapa de API REST adiciona testes de validação dos DTOs utilizando Jakarta Bean Validation.
+
+| Classe | Cenários |
+|---|---|
+| ApiValidationTest | Rejeição de cliente com nome vazio e e-mail inválido |
+| ApiValidationTest | Rejeição de pedido sem os identificadores obrigatórios |
+
+### Executar os testes de validação
+
+Windows:
+
+```powershell
+.\mvnw.cmd -Dtest=ApiValidationTest test
