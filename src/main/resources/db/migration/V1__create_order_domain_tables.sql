@@ -42,7 +42,7 @@ CREATE TABLE orders (
     customer_id UUID NOT NULL,
     origin_address_id UUID NOT NULL,
     destination_address_id UUID NOT NULL,
-    created_by UUID NOT NULL,
+    created_by BIGINT NOT NULL,
     status VARCHAR(30) NOT NULL,
     description VARCHAR(500),
     created_at TIMESTAMP WITH TIME ZONE NOT NULL,

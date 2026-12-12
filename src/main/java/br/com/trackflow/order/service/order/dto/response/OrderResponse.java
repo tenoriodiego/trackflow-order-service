@@ -1,3 +1,4 @@
+
 package br.com.trackflow.order.service.order.dto.response;
 
 import java.time.Instant;
@@ -12,7 +13,7 @@ public record OrderResponse(
         UUID customerId,
         UUID originAddressId,
         UUID destinationAddressId,
-        UUID createdBy,
+        Long createdBy,
         OrderStatus status,
         String description,
         Instant createdAt,

@@ -1,14 +1,15 @@
-# trackflow-order-service
 # TrackFlow - Order Service
 
-Microsserviço responsável pelo gerenciamento
-de pedidos da plataforma TrackFlow.
+Microsserviço responsável pelo gerenciamento de clientes, endereços e pedidos da plataforma TrackFlow, incluindo o acompanhamento do status e o histórico de movimentações.
 
 ## Tecnologias
 
 - Java 21
 - Spring Boot 4.1.1
 - Spring MVC
+- Spring Security
+- Spring OAuth2 Resource Server
+- Spring Boot Actuator
 - Spring Data JPA
 - Hibernate
 - PostgreSQL
@@ -19,20 +20,18 @@ de pedidos da plataforma TrackFlow.
 
 ## Responsabilidades
 
-- Cadastro de pedidos.
-- Consulta de pedidos.
-- Atualização de pedidos.
-- Cancelamento de pedidos.
-- Gerenciamento de status.
-- Histórico de alterações dos pedidos.
+- Cadastro e consulta de clientes.
+- Cadastro e consulta de endereços.
+- Criação e consulta de pedidos.
+- Atualização e cancelamento de pedidos por meio do gerenciamento de status.
+- Registro e consulta do histórico de movimentações.
+- Identificação do usuário responsável pela criação dos pedidos a partir do JWT.
 
 ## Arquitetura
 
-O Order Service é responsável exclusivamente
-pelas operações relacionadas aos pedidos.
+O Order Service é responsável pelas operações relacionadas a clientes, endereços e pedidos.
 
-A autenticação e o gerenciamento de usuários
-são responsabilidades do Auth Service.
+A autenticação e o gerenciamento de usuários são responsabilidades do Auth Service. O Order Service atua como Resource Server e valida os tokens JWT recebidos nas requisições protegidas, sem consultar diretamente o banco de dados do Auth Service.
 
 ## Configuração local
 
@@ -41,13 +40,15 @@ são responsabilidades do Auth Service.
 3. Configure o PostgreSQL.
 4. Crie o banco `trackflow_orders`.
 5. Copie `.env.example` para `.env`.
-6. Configure suas credenciais no `.env`.
+6. Configure no `.env` as credenciais do banco e o segredo JWT compatível com o Auth Service.
+
+O Flyway executa automaticamente as migrations localizadas em `src/main/resources/db/migration`.
 
 ## Executando a aplicação
 
 Windows:
 
-```bash
+```powershell
 .\mvnw.cmd spring-boot:run
 ```
 
@@ -59,49 +60,74 @@ Linux/macOS:
 
 Porta padrão: `8081`.
 
+## Monitoramento
+
+A aplicação utiliza Spring Boot Actuator para disponibilizar o health check:
+
+| Método | Endpoint | Acesso | Descrição |
+|---|---|---|---|
+| GET | `/actuator/health` | Público | Verifica a saúde da aplicação |
+
+Resposta esperada quando a aplicação está saudável:
+
+```json
+{
+  "status": "UP"
+}
+```
+
+Somente o endpoint `health` é exposto pela interface web do Actuator. Os detalhes internos de saúde não são exibidos.
+
 ## Testes
 
 Windows:
 
-```bash
+```powershell
 .\mvnw.cmd clean verify
 ```
 
+Linux/macOS:
 
-## Domain Model
+```bash
+./mvnw clean verify
+```
 
-The Order Service manages the logistics operations
-and shipment tracking process.
+Consulte o [TESTING.md](TESTING.md) para os detalhes dos testes e dos requisitos de execução.
 
-### Entities
+## Modelo de domínio
 
-- **Customer:** Customer responsible for the shipment.
-- **Address:** Origin and destination addresses.
-- **Order:** Main shipment information and tracking code.
-- **OrderStatusHistory:** Historical record of shipment status changes.
+O Order Service gerencia as operações logísticas e o acompanhamento das remessas.
 
-### Order Status Lifecycle
+### Entidades
 
-- CREATED
-- COLLECTED
-- IN_TRANSIT
-- OUT_FOR_DELIVERY
-- DELIVERED
-- CANCELLED
+- **Customer:** cliente responsável pela remessa.
+- **Address:** endereço de origem ou destino.
+- **Order:** informações principais do pedido e código de rastreamento.
+- **OrderStatusHistory:** registro histórico das alterações de status do pedido.
 
-### Persistence
+### Ciclo de vida do pedido
 
-- PostgreSQL for relational data storage.
-- Spring Data JPA for persistence operations.
-- Flyway for database versioning and migrations.
-- UUID as the primary key strategy.
+- `CREATED`
+- `COLLECTED`
+- `IN_TRANSIT`
+- `OUT_FOR_DELIVERY`
+- `DELIVERED`
+- `CANCELLED`
 
-### Database Tables
+### Persistência
 
-- customers
-- addresses
-- orders
-- order_status_history
+- PostgreSQL para armazenamento relacional.
+- Spring Data JPA para operações de persistência.
+- Flyway para versionamento do banco de dados.
+- UUID como estratégia de chave primária das entidades.
+- `created_by` utiliza `BIGINT` para armazenar o identificador numérico do usuário responsável, obtido do claim `userId` do JWT.
+
+### Tabelas do banco de dados
+
+- `customers`
+- `addresses`
+- `orders`
+- `order_status_history`
 
 ## Camada de serviços e regras de negócio
 
@@ -121,7 +147,8 @@ A aplicação possui serviços responsáveis pela execução das regras de negó
 - Alterações de status devem respeitar a sequência permitida.
 - Cada alteração válida gera um novo registro no histórico.
 - Os pedidos podem ser consultados por usuário, com paginação.
-- O campo `createdBy` armazena o UUID do usuário responsável, sem dependência direta do banco do Auth Service.
+- O campo `createdBy` armazena o identificador numérico (`Long`) do usuário responsável, extraído do claim `userId` do JWT.
+- O cliente não informa o usuário responsável por meio do cabeçalho `X-User-Id`; essa identificação vem do token autenticado.
 
 ### Fluxo de status
 
@@ -158,11 +185,13 @@ O Order Service disponibiliza endpoints REST para gerenciamento de clientes, end
 | PATCH | `/api/orders/{id}/status` | Atualizar status do pedido |
 | GET | `/api/orders/{id}/history` | Consultar histórico de movimentações |
 
-### Identificação do usuário
+### Autenticação e identificação do usuário
 
-Durante a etapa inicial de desenvolvimento, os endpoints de criação e listagem de pedidos recebem o UUID do usuário pelo cabeçalho `X-User-Id`.
+Os endpoints protegidos utilizam autenticação JWT validada pelo Spring Security Resource Server.
 
-Esse mecanismo é temporário e será substituído pela identificação do usuário autenticado durante a integração com Spring Security e JWT.
+Na criação e na listagem de pedidos, o Order Service obtém o identificador do usuário autenticado a partir do claim `userId` do token. Esse valor é armazenado em `createdBy` como `Long`.
+
+O endpoint `/actuator/health` é público para permitir verificações de saúde da aplicação. A documentação Swagger também permanece acessível conforme a configuração de segurança da aplicação.
 
 ### Paginação
 
@@ -177,19 +206,20 @@ A API utiliza Jakarta Bean Validation para validar os dados recebidos e `GlobalE
 
 Os erros incluem timestamp, código HTTP, descrição, mensagem, caminho da requisição e, quando aplicável, os campos que falharam na validação.
 
-## Development Progress
+## Progresso do desenvolvimento
 
-- [x] Initial project structure.
-- [x] Maven and PostgreSQL configuration.
-- [x] Flyway configuration.
-- [x] Domain entities.
-- [x] Order status enumeration.
-- [x] JPA repositories.
-- [x] Initial database migration.
-- [x] Persistence tests.
-- [ ] Business rules and services.
-- [ ] REST API endpoints.
-- [ ] JWT integration.
-- [ ] Integration tests.
-- [ ] Deployment.
-- [ ] RabbitMQ integration.
+- [x] Estrutura inicial do projeto.
+- [x] Configuração do Maven e PostgreSQL.
+- [x] Configuração do Flyway e migration inicial do domínio.
+- [x] Entidades do domínio.
+- [x] Enumeração dos status do pedido.
+- [x] Repositórios JPA.
+- [x] Serviços e regras de negócio.
+- [x] Endpoints REST.
+- [x] Validação dos DTOs e tratamento padronizado de erros.
+- [x] Integração com JWT e Spring Security Resource Server.
+- [x] Testes unitários e de persistência.
+- [x] Testes de validação da API.
+- [x] Health check com Spring Boot Actuator.
+- [ ] Deploy.
+- [ ] Integração com RabbitMQ.

@@ -1,3 +1,4 @@
+
 package br.com.trackflow.order.service.order.entity;
 
 import java.time.Instant;
@@ -58,8 +59,8 @@ public class Order {
     @JoinColumn(name = "destination_address_id", nullable = false)
     private Address destinationAddress;
 
-    @Column(name = "created_by", nullable = false)
-    private UUID createdBy;
+    @Column(name = "created_by")
+    private Long createdBy;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
@@ -89,7 +90,7 @@ public class Order {
             Customer customer,
             Address originAddress,
             Address destinationAddress,
-            UUID createdBy,
+            Long createdBy,
             String description) {
 
         this.trackingCode = trackingCode;
@@ -152,7 +153,7 @@ public class Order {
         return destinationAddress;
     }
 
-    public UUID getCreatedBy() {
+    public Long getCreatedBy() {
         return createdBy;
     }
 

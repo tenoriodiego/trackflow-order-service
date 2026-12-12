@@ -1,3 +1,4 @@
+
 package br.com.trackflow.order.service.order.repository;
 
 import java.util.Optional;
@@ -10,13 +11,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import br.com.trackflow.order.service.order.entity.Order;
 
 public interface OrderRepository
-        extends JpaRepository<Order, UUID> {
+                extends JpaRepository<Order, UUID> {
 
-    Optional<Order> findByTrackingCode(String trackingCode);
+        Optional<Order> findByTrackingCode(String trackingCode);
 
-    boolean existsByTrackingCode(String trackingCode);
+        boolean existsByTrackingCode(String trackingCode);
 
-    Page<Order> findByCreatedBy(
-            UUID createdBy,
-            Pageable pageable);
+        Page<Order> findByCreatedBy(
+                        Long createdBy,
+                        Pageable pageable);
 }
