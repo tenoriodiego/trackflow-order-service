@@ -11,7 +11,7 @@ COPY pom.xml .
 
 COPY src ./src
 
-RUN mvn clean package -DskipTests
+RUN mvn -U clean package -DskipTests
 
 # =============================================
 # RUNTIME STAGE
