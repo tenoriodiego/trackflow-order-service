@@ -7,34 +7,27 @@ FROM maven:3.9-eclipse-temurin-21 AS build
 
 WORKDIR /app
 
-# Diagnóstico: testa os dois endereços do Maven Central
+# Configura o espelho do Maven Central hospedado pelo Google
 RUN printf '%s\n' \
-'String[] urls = new String[]{"https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-starter-parent/4.1.1/spring-boot-starter-parent-4.1.1.pom", "https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-starter-parent/4.1.1/spring-boot-starter-parent-4.1.1.pom"};' \
-'for (String address : urls) {' \
-'  try {' \
-'    java.net.HttpURLConnection connection = (java.net.HttpURLConnection) new java.net.URL(address).openConnection();' \
-'    connection.setConnectTimeout(15000);' \
-'    connection.setReadTimeout(15000);' \
-'    int status = connection.getResponseCode();' \
-'    System.out.println("URL: " + address + " | HTTP STATUS: " + status);' \
-'    java.io.InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream();' \
-'    if (stream != null) {' \
-'      java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(stream));' \
-'      reader.lines().limit(5).forEach(System.out::println);' \
-'      reader.close();' \
-'    }' \
-'    connection.disconnect();' \
-'  } catch (Exception exception) {' \
-'    System.out.println("ERRO: " + exception.getMessage());' \
-'  }' \
-'}' \
-| jshell --feedback concise -
+'<?xml version="1.0" encoding="UTF-8"?>' \
+'<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">' \
+'    <mirrors>' \
+'        <mirror>' \
+'            <id>google-maven-central</id>' \
+'            <name>Google Cloud Storage Maven Central Mirror</name>' \
+'            <url>https://maven-central.storage-download.googleapis.com/maven2/</url>' \
+'            <mirrorOf>central</mirrorOf>' \
+'        </mirror>' \
+'    </mirrors>' \
+'</settings>' \
+> /tmp/maven-settings.xml
 
 COPY pom.xml .
 
 COPY src ./src
 
-RUN mvn -U clean package -DskipTests
+# Compila utilizando o espelho configurado
+RUN mvn -s /tmp/maven-settings.xml -U clean package -DskipTests
 
 # =============================================
 # RUNTIME STAGE
