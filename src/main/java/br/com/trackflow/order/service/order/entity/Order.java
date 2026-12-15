@@ -59,7 +59,7 @@ public class Order {
     @JoinColumn(name = "destination_address_id", nullable = false)
     private Address destinationAddress;
 
-    @Column(name = "created_by")
+    @Column(name = "created_by", nullable = false, updatable = false)
     private Long createdBy;
 
     @Enumerated(EnumType.STRING)

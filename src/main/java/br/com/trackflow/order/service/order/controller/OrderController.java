@@ -1,6 +1,7 @@
 
 package br.com.trackflow.order.service.order.controller;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.util.UUID;
 
@@ -64,18 +65,26 @@ public class OrderController {
 
         @GetMapping("/{id}")
         public ResponseEntity<OrderResponse> findById(
+                        @AuthenticationPrincipal Jwt jwt,
                         @PathVariable UUID id) {
 
-                Order order = orderService.findById(id);
+                Long createdBy = extractUserId(jwt);
+
+                Order order = orderService.findById(id, createdBy);
 
                 return ResponseEntity.ok(OrderResponse.from(order));
         }
 
         @GetMapping("/tracking/{trackingCode}")
         public ResponseEntity<OrderResponse> findByTrackingCode(
+                        @AuthenticationPrincipal Jwt jwt,
                         @PathVariable String trackingCode) {
 
-                Order order = orderService.findByTrackingCode(trackingCode);
+                Long createdBy = extractUserId(jwt);
+
+                Order order = orderService.findByTrackingCode(
+                                trackingCode,
+                                createdBy);
 
                 return ResponseEntity.ok(OrderResponse.from(order));
         }
@@ -103,11 +112,15 @@ public class OrderController {
 
         @PatchMapping("/{id}/status")
         public ResponseEntity<OrderResponse> changeStatus(
+                        @AuthenticationPrincipal Jwt jwt,
                         @PathVariable UUID id,
                         @Valid @RequestBody ChangeOrderStatusRequest request) {
 
+                Long createdBy = extractUserId(jwt);
+
                 Order order = orderService.changeStatus(
                                 id,
+                                createdBy,
                                 request.status(),
                                 request.description(),
                                 request.location());
@@ -117,14 +130,18 @@ public class OrderController {
 
         @GetMapping("/{id}/history")
         public ResponseEntity<PageResponse<OrderStatusHistoryResponse>> findStatusHistory(
+                        @AuthenticationPrincipal Jwt jwt,
                         @PathVariable UUID id,
                         @RequestParam(defaultValue = "0") int page,
                         @RequestParam(defaultValue = "20") int size) {
+
+                Long createdBy = extractUserId(jwt);
 
                 Pageable pageable = createPageable(page, size);
 
                 Page<OrderStatusHistory> history = orderService.findStatusHistory(
                                 id,
+                                createdBy,
                                 pageable);
 
                 PageResponse<OrderStatusHistoryResponse> response = PageResponse.from(
@@ -137,18 +154,31 @@ public class OrderController {
         private Long extractUserId(Jwt jwt) {
 
                 if (jwt == null) {
+                        throw new AccessDeniedException("Usuário não autenticado.");
+                }
+
+                Object userId = jwt.getClaim("userId");
+
+                if (!(userId instanceof Number number)) {
                         throw new AccessDeniedException(
-                                        "Usuário não autenticado.");
+                                        "O token JWT não possui um userId válido.");
                 }
 
-                Object userId = jwt.getClaims().get("userId");
+                try {
+                        Long parsedUserId = new BigDecimal(number.toString())
+                                        .longValueExact();
 
-                if (userId instanceof Number number) {
-                        return number.longValue();
+                        if (parsedUserId <= 0) {
+                                throw new AccessDeniedException(
+                                                "O userId do token JWT é inválido.");
+                        }
+
+                        return parsedUserId;
+
+                } catch (NumberFormatException | ArithmeticException exception) {
+                        throw new AccessDeniedException(
+                                        "O token JWT possui um userId inválido.");
                 }
-
-                throw new AccessDeniedException(
-                                "O token JWT não possui um userId válido.");
         }
 
         private Pageable createPageable(int page, int size) {

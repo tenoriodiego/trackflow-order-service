@@ -2,6 +2,7 @@
 package br.com.trackflow.order.service.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -73,8 +74,9 @@ class OrderPersistenceTest {
 
                 orderRepository.saveAndFlush(order);
 
-                var result = orderRepository
-                                .findByTrackingCode("TF-TEST-0001");
+                var result = orderRepository.findByTrackingCodeAndCreatedBy(
+                                "TF-TEST-0001",
+                                createdBy);
 
                 assertThat(result).isPresent();
 
@@ -138,6 +140,74 @@ class OrderPersistenceTest {
 
                 assertThat(result.getTotalElements())
                                 .isEqualTo(1);
+        }
+
+        @Test
+        void shouldPreventUserFromFindingAnotherUsersOrder() {
+
+                Customer customer = customerRepository
+                                .saveAndFlush(createCustomer());
+
+                Address origin = addressRepository
+                                .saveAndFlush(createAddress("São Paulo"));
+
+                Address destination = addressRepository
+                                .saveAndFlush(createAddress("Guarulhos"));
+
+                Long userA = 1L;
+                Long userB = 2L;
+
+                Order order = new Order(
+                                "TF-TEST-0003",
+                                customer,
+                                origin,
+                                destination,
+                                userA,
+                                "Pedido do usuário A");
+
+                orderRepository.saveAndFlush(order);
+
+                assertThat(orderRepository.findByIdAndCreatedBy(
+                                order.getId(), userA))
+                                .isPresent();
+
+                assertThat(orderRepository.findByIdAndCreatedBy(
+                                order.getId(), userB))
+                                .isEmpty();
+        }
+
+        @Test
+        void shouldPreventUserFromFindingAnotherUsersTrackingCode() {
+
+                Customer customer = customerRepository
+                                .saveAndFlush(createCustomer());
+
+                Address origin = addressRepository
+                                .saveAndFlush(createAddress("São Paulo"));
+
+                Address destination = addressRepository
+                                .saveAndFlush(createAddress("Guarulhos"));
+
+                Long userA = 1L;
+                Long userB = 2L;
+
+                Order order = new Order(
+                                "TF-TEST-0004",
+                                customer,
+                                origin,
+                                destination,
+                                userA,
+                                "Pedido do usuário A");
+
+                orderRepository.saveAndFlush(order);
+
+                assertThat(orderRepository.findByTrackingCodeAndCreatedBy(
+                                "TF-TEST-0004", userA))
+                                .isPresent();
+
+                assertThat(orderRepository.findByTrackingCodeAndCreatedBy(
+                                "TF-TEST-0004", userB))
+                                .isEmpty();
         }
 
         private Customer createCustomer() {

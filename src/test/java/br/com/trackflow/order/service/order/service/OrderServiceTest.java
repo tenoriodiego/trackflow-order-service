@@ -6,16 +6,23 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+
 import static org.mockito.ArgumentMatchers.any;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import br.com.trackflow.order.service.address.entity.Address;
 import br.com.trackflow.order.service.address.repository.AddressRepository;
@@ -31,6 +38,9 @@ import br.com.trackflow.order.service.shared.exception.ResourceNotFoundException
 
 @ExtendWith(MockitoExtension.class)
 class OrderServiceTest {
+
+        private static final Long USER_A = 1L;
+        private static final Long USER_B = 2L;
 
         @Mock
         private CustomerRepository customerRepository;
@@ -56,33 +66,10 @@ class OrderServiceTest {
                 UUID customerId = UUID.randomUUID();
                 UUID originAddressId = UUID.randomUUID();
                 UUID destinationAddressId = UUID.randomUUID();
-                Long createdBy = 1L;
 
-                Customer customer = new Customer(
-                                "Cliente Teste",
-                                "12345678900",
-                                "cliente@email.com",
-                                "11999999999");
-
-                Address originAddress = new Address(
-                                "Rua de Origem",
-                                "100",
-                                null,
-                                "Centro",
-                                "Guarulhos",
-                                "SP",
-                                "07000000",
-                                "Brasil");
-
-                Address destinationAddress = new Address(
-                                "Rua de Destino",
-                                "200",
-                                null,
-                                "Centro",
-                                "São Paulo",
-                                "SP",
-                                "01000000",
-                                "Brasil");
+                Customer customer = createCustomer();
+                Address originAddress = createAddress("Guarulhos");
+                Address destinationAddress = createAddress("São Paulo");
 
                 String trackingCode = "TF-ABC123DEF456";
 
@@ -108,12 +95,12 @@ class OrderServiceTest {
                                 customerId,
                                 originAddressId,
                                 destinationAddressId,
-                                createdBy,
+                                USER_A,
                                 "Pedido de teste");
 
                 assertEquals(trackingCode, order.getTrackingCode());
                 assertEquals(customer, order.getCustomer());
-                assertEquals(createdBy, order.getCreatedBy());
+                assertEquals(USER_A, order.getCreatedBy());
                 assertEquals(OrderStatus.CREATED, order.getStatus());
                 assertEquals(1, order.getStatusHistory().size());
 
@@ -134,7 +121,7 @@ class OrderServiceTest {
                                                 customerId,
                                                 UUID.randomUUID(),
                                                 UUID.randomUUID(),
-                                                1L,
+                                                USER_A,
                                                 "Pedido de teste"));
 
                 verify(addressRepository, never()).findById(any());
@@ -148,47 +135,19 @@ class OrderServiceTest {
                 UUID originAddressId = UUID.randomUUID();
                 UUID destinationAddressId = UUID.randomUUID();
 
-                Customer customer = new Customer(
-                                "Cliente Teste",
-                                "12345678900",
-                                "cliente@email.com",
-                                "11999999999");
-
-                Address originAddress = new Address(
-                                "Rua de Origem",
-                                "100",
-                                null,
-                                "Centro",
-                                "Guarulhos",
-                                "SP",
-                                "07000000",
-                                "Brasil");
-
-                Address destinationAddress = new Address(
-                                "Rua de Destino",
-                                "200",
-                                null,
-                                "Centro",
-                                "São Paulo",
-                                "SP",
-                                "01000000",
-                                "Brasil");
-
-                String duplicatedCode = "TF-ABC123DEF456";
-
                 when(customerRepository.findById(customerId))
-                                .thenReturn(Optional.of(customer));
+                                .thenReturn(Optional.of(createCustomer()));
 
                 when(addressRepository.findById(originAddressId))
-                                .thenReturn(Optional.of(originAddress));
+                                .thenReturn(Optional.of(createAddress("Guarulhos")));
 
                 when(addressRepository.findById(destinationAddressId))
-                                .thenReturn(Optional.of(destinationAddress));
+                                .thenReturn(Optional.of(createAddress("São Paulo")));
 
                 when(trackingCodeGenerator.generate())
-                                .thenReturn(duplicatedCode);
+                                .thenReturn("TF-ABC123DEF456");
 
-                when(orderRepository.existsByTrackingCode(duplicatedCode))
+                when(orderRepository.existsByTrackingCode("TF-ABC123DEF456"))
                                 .thenReturn(true);
 
                 assertThrows(
@@ -197,7 +156,7 @@ class OrderServiceTest {
                                                 customerId,
                                                 originAddressId,
                                                 destinationAddressId,
-                                                1L,
+                                                USER_A,
                                                 "Pedido de teste"));
 
                 verify(trackingCodeGenerator, times(5)).generate();
@@ -205,13 +164,93 @@ class OrderServiceTest {
         }
 
         @Test
-        void shouldChangeOrderStatusAndRegisterHistory() {
+        void shouldFindOrderByIdWhenUserIsOwner() {
+
+                UUID orderId = UUID.randomUUID();
+                Order order = createOrder(USER_A);
+
+                when(orderRepository.findByIdAndCreatedBy(orderId, USER_A))
+                                .thenReturn(Optional.of(order));
+
+                Order result = orderService.findById(orderId, USER_A);
+
+                assertEquals(order, result);
+
+                verify(orderRepository).findByIdAndCreatedBy(orderId, USER_A);
+        }
+
+        @Test
+        void shouldNotFindOrderByIdWhenUserIsNotOwner() {
 
                 UUID orderId = UUID.randomUUID();
 
-                Order order = createOrder();
+                when(orderRepository.findByIdAndCreatedBy(orderId, USER_B))
+                                .thenReturn(Optional.empty());
 
-                when(orderRepository.findById(orderId))
+                assertThrows(
+                                ResourceNotFoundException.class,
+                                () -> orderService.findById(orderId, USER_B));
+
+                verify(orderRepository).findByIdAndCreatedBy(orderId, USER_B);
+        }
+
+        @Test
+        void shouldFindOrderByTrackingCodeWhenUserIsOwner() {
+
+                String trackingCode = "TF-ABC123DEF456";
+                Order order = createOrder(USER_A);
+
+                when(orderRepository.findByTrackingCodeAndCreatedBy(
+                                trackingCode, USER_A))
+                                .thenReturn(Optional.of(order));
+
+                Order result = orderService.findByTrackingCode(
+                                trackingCode, USER_A);
+
+                assertEquals(order, result);
+        }
+
+        @Test
+        void shouldNotFindOrderByTrackingCodeWhenUserIsNotOwner() {
+
+                String trackingCode = "TF-ABC123DEF456";
+
+                when(orderRepository.findByTrackingCodeAndCreatedBy(
+                                trackingCode, USER_B))
+                                .thenReturn(Optional.empty());
+
+                assertThrows(
+                                ResourceNotFoundException.class,
+                                () -> orderService.findByTrackingCode(
+                                                trackingCode, USER_B));
+
+                verify(orderRepository).findByTrackingCodeAndCreatedBy(
+                                trackingCode, USER_B);
+        }
+
+        @Test
+        void shouldFindOrdersByCreatedBy() {
+
+                Pageable pageable = PageRequest.of(0, 10);
+
+                when(orderRepository.findByCreatedBy(USER_A, pageable))
+                                .thenReturn(Page.empty(pageable));
+
+                Page<Order> result = orderService.findByCreatedBy(
+                                USER_A, pageable);
+
+                assertEquals(0, result.getTotalElements());
+
+                verify(orderRepository).findByCreatedBy(USER_A, pageable);
+        }
+
+        @Test
+        void shouldChangeOrderStatusWhenUserIsOwner() {
+
+                UUID orderId = UUID.randomUUID();
+                Order order = createOrder(USER_A);
+
+                when(orderRepository.findByIdAndCreatedBy(orderId, USER_A))
                                 .thenReturn(Optional.of(order));
 
                 when(orderRepository.save(any(Order.class)))
@@ -219,6 +258,7 @@ class OrderServiceTest {
 
                 Order updatedOrder = orderService.changeStatus(
                                 orderId,
+                                USER_A,
                                 OrderStatus.COLLECTED,
                                 "Pedido coletado pela transportadora",
                                 "Guarulhos/SP");
@@ -230,19 +270,39 @@ class OrderServiceTest {
         }
 
         @Test
-        void shouldRejectInvalidStatusTransition() {
+        void shouldNotChangeOrderStatusWhenUserIsNotOwner() {
 
                 UUID orderId = UUID.randomUUID();
 
-                Order order = createOrder();
+                when(orderRepository.findByIdAndCreatedBy(orderId, USER_B))
+                                .thenReturn(Optional.empty());
 
-                when(orderRepository.findById(orderId))
+                assertThrows(
+                                ResourceNotFoundException.class,
+                                () -> orderService.changeStatus(
+                                                orderId,
+                                                USER_B,
+                                                OrderStatus.COLLECTED,
+                                                "Tentativa de alteração",
+                                                "Guarulhos/SP"));
+
+                verify(orderRepository, never()).save(any(Order.class));
+        }
+
+        @Test
+        void shouldRejectInvalidStatusTransition() {
+
+                UUID orderId = UUID.randomUUID();
+                Order order = createOrder(USER_A);
+
+                when(orderRepository.findByIdAndCreatedBy(orderId, USER_A))
                                 .thenReturn(Optional.of(order));
 
                 assertThrows(
                                 InvalidOrderStatusTransitionException.class,
                                 () -> orderService.changeStatus(
                                                 orderId,
+                                                USER_A,
                                                 OrderStatus.DELIVERED,
                                                 "Tentativa de entrega",
                                                 "São Paulo/SP"));
@@ -250,40 +310,77 @@ class OrderServiceTest {
                 verify(orderRepository, never()).save(any(Order.class));
         }
 
-        private Order createOrder() {
+        @Test
+        void shouldFindStatusHistoryWhenUserIsOwner() {
 
-                Customer customer = new Customer(
+                UUID orderId = UUID.randomUUID();
+                Pageable pageable = PageRequest.of(0, 10);
+
+                when(orderRepository.findByIdAndCreatedBy(orderId, USER_A))
+                                .thenReturn(Optional.of(createOrder(USER_A)));
+
+                when(orderStatusHistoryRepository
+                                .findByOrder_IdOrderByOccurredAtDesc(orderId, pageable))
+                                .thenReturn(Page.empty(pageable));
+
+                Page<?> result = orderService.findStatusHistory(
+                                orderId, USER_A, pageable);
+
+                assertEquals(0, result.getTotalElements());
+
+                verify(orderStatusHistoryRepository)
+                                .findByOrder_IdOrderByOccurredAtDesc(orderId, pageable);
+        }
+
+        @Test
+        void shouldNotFindStatusHistoryWhenUserIsNotOwner() {
+
+                UUID orderId = UUID.randomUUID();
+                Pageable pageable = PageRequest.of(0, 10);
+
+                when(orderRepository.findByIdAndCreatedBy(orderId, USER_B))
+                                .thenReturn(Optional.empty());
+
+                assertThrows(
+                                ResourceNotFoundException.class,
+                                () -> orderService.findStatusHistory(
+                                                orderId, USER_B, pageable));
+
+                verify(orderStatusHistoryRepository, never())
+                                .findByOrder_IdOrderByOccurredAtDesc(
+                                                any(), any());
+        }
+
+        private Order createOrder(Long createdBy) {
+
+                return new Order(
+                                "TF-ABC123DEF456",
+                                createCustomer(),
+                                createAddress("Guarulhos"),
+                                createAddress("São Paulo"),
+                                createdBy,
+                                "Pedido de teste");
+        }
+
+        private Customer createCustomer() {
+
+                return new Customer(
                                 "Cliente Teste",
                                 "12345678900",
                                 "cliente@email.com",
                                 "11999999999");
+        }
 
-                Address originAddress = new Address(
-                                "Rua de Origem",
+        private Address createAddress(String city) {
+
+                return new Address(
+                                "Rua de Teste",
                                 "100",
                                 null,
                                 "Centro",
-                                "Guarulhos",
+                                city,
                                 "SP",
                                 "07000000",
-                                "Brasil");
-
-                Address destinationAddress = new Address(
-                                "Rua de Destino",
-                                "200",
-                                null,
-                                "Centro",
-                                "São Paulo",
-                                "SP",
-                                "01000000",
-                                "Brasil");
-
-                return new Order(
-                                "TF-ABC123DEF456",
-                                customer,
-                                originAddress,
-                                destinationAddress,
-                                1L,
-                                "Pedido de teste");
+                                "BR");
         }
 }

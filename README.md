@@ -26,12 +26,15 @@ Microsserviço responsável pelo gerenciamento de clientes, endereços e pedidos
 - Atualização e cancelamento de pedidos por meio do gerenciamento de status.
 - Registro e consulta do histórico de movimentações.
 - Identificação do usuário responsável pela criação dos pedidos a partir do JWT.
+- Controle de acesso aos pedidos, garantindo que cada usuário acesse somente os próprios registros.
 
 ## Arquitetura
 
 O Order Service é responsável pelas operações relacionadas a clientes, endereços e pedidos.
 
 A autenticação e o gerenciamento de usuários são responsabilidades do Auth Service. O Order Service atua como Resource Server e valida os tokens JWT recebidos nas requisições protegidas, sem consultar diretamente o banco de dados do Auth Service.
+
+A validação dos tokens é realizada localmente pelo Spring Security, utilizando o algoritmo HS256 e o segredo compartilhado entre os serviços.
 
 ## Configuração local
 
@@ -149,6 +152,8 @@ A aplicação possui serviços responsáveis pela execução das regras de negó
 - Os pedidos podem ser consultados por usuário, com paginação.
 - O campo `createdBy` armazena o identificador numérico (`Long`) do usuário responsável, extraído do claim `userId` do JWT.
 - O cliente não informa o usuário responsável por meio do cabeçalho `X-User-Id`; essa identificação vem do token autenticado.
+- Consultas e operações individuais sobre pedidos são restritas ao usuário responsável pela criação.
+- A identificação do proprietário é aplicada também às consultas por ID, código de rastreamento e histórico, além das atualizações de status.
 
 ### Fluxo de status
 
@@ -185,13 +190,25 @@ O Order Service disponibiliza endpoints REST para gerenciamento de clientes, end
 | PATCH | `/api/orders/{id}/status` | Atualizar status do pedido |
 | GET | `/api/orders/{id}/history` | Consultar histórico de movimentações |
 
-### Autenticação e identificação do usuário
+### Autenticação e autorização
 
 Os endpoints protegidos utilizam autenticação JWT validada pelo Spring Security Resource Server.
 
-Na criação e na listagem de pedidos, o Order Service obtém o identificador do usuário autenticado a partir do claim `userId` do token. Esse valor é armazenado em `createdBy` como `Long`.
+Na criação de pedidos, o Order Service obtém o identificador do usuário autenticado a partir do claim `userId` do token. Esse valor é armazenado em `createdBy` como `Long`.
+
+Nas consultas e operações individuais sobre pedidos, o identificador do usuário autenticado também é utilizado para validar a propriedade do registro.
+
+O acesso a pedidos pertencentes a outros usuários não é permitido. Quando o pedido não existe ou não pertence ao usuário autenticado, a API retorna `404 Not Found`, evitando expor informações sobre registros de terceiros.
 
 O endpoint `/actuator/health` é público para permitir verificações de saúde da aplicação. A documentação Swagger também permanece acessível conforme a configuração de segurança da aplicação.
+
+### Respostas de autenticação e autorização
+
+| Código HTTP | Situação |
+|---|---|
+| `401 Unauthorized` | Requisição sem token válido ou sem autenticação |
+| `403 Forbidden` | Token autenticado com claim `userId` ausente ou inválido |
+| `404 Not Found` | Pedido inexistente ou pertencente a outro usuário |
 
 ### Paginação
 
@@ -218,8 +235,10 @@ Os erros incluem timestamp, código HTTP, descrição, mensagem, caminho da requ
 - [x] Endpoints REST.
 - [x] Validação dos DTOs e tratamento padronizado de erros.
 - [x] Integração com JWT e Spring Security Resource Server.
+- [x] Isolamento dos pedidos por usuário autenticado.
 - [x] Testes unitários e de persistência.
 - [x] Testes de validação da API.
+- [x] Testes de segurança dos endpoints.
 - [x] Health check com Spring Boot Actuator.
-- [ ] Deploy.
+- [x] Deploy.
 - [ ] Integração com RabbitMQ.

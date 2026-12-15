@@ -79,30 +79,35 @@ public class OrderService {
                 return orderRepository.save(order);
         }
 
-        public Order findById(UUID id) {
-                return orderRepository.findById(id)
+        public Order findById(UUID id, Long createdBy) {
+
+                return orderRepository.findByIdAndCreatedBy(id, createdBy)
                                 .orElseThrow(() -> new ResourceNotFoundException(
-                                                "Pedido não encontrado. ID: " + id));
+                                                "Pedido não encontrado."));
         }
 
-        public Order findByTrackingCode(String trackingCode) {
-                return orderRepository.findByTrackingCode(trackingCode)
+        public Order findByTrackingCode(String trackingCode, Long createdBy) {
+
+                return orderRepository
+                                .findByTrackingCodeAndCreatedBy(trackingCode, createdBy)
                                 .orElseThrow(() -> new ResourceNotFoundException(
                                                 "Pedido não encontrado para o código de rastreamento informado."));
         }
 
         public Page<Order> findByCreatedBy(Long createdBy, Pageable pageable) {
+
                 return orderRepository.findByCreatedBy(createdBy, pageable);
         }
 
         @Transactional
         public Order changeStatus(
                         UUID orderId,
+                        Long createdBy,
                         OrderStatus newStatus,
                         String description,
                         String location) {
 
-                Order order = findById(orderId);
+                Order order = findById(orderId, createdBy);
 
                 order.changeStatus(
                                 newStatus,
@@ -114,9 +119,11 @@ public class OrderService {
 
         public Page<OrderStatusHistory> findStatusHistory(
                         UUID orderId,
+                        Long createdBy,
                         Pageable pageable) {
 
-                findById(orderId);
+                // Valida a propriedade antes de consultar o histórico.
+                findById(orderId, createdBy);
 
                 return orderStatusHistoryRepository
                                 .findByOrder_IdOrderByOccurredAtDesc(orderId, pageable);

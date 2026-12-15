@@ -10,10 +10,15 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import br.com.trackflow.order.service.order.entity.Order;
 
-public interface OrderRepository
-                extends JpaRepository<Order, UUID> {
+public interface OrderRepository extends JpaRepository<Order, UUID> {
 
-        Optional<Order> findByTrackingCode(String trackingCode);
+        Optional<Order> findByIdAndCreatedBy(
+                        UUID id,
+                        Long createdBy);
+
+        Optional<Order> findByTrackingCodeAndCreatedBy(
+                        String trackingCode,
+                        Long createdBy);
 
         boolean existsByTrackingCode(String trackingCode);
 

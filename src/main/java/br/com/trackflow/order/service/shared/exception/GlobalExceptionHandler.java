@@ -22,6 +22,8 @@ import br.com.trackflow.order.service.shared.dto.response.ApiErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 
+import org.springframework.security.access.AccessDeniedException;
+
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -203,5 +205,16 @@ public class GlobalExceptionHandler {
                                 Map.of());
 
                 return ResponseEntity.status(status).body(response);
+        }
+
+        @ExceptionHandler(AccessDeniedException.class)
+        public ResponseEntity<ApiErrorResponse> handleAccessDenied(
+                        AccessDeniedException exception,
+                        HttpServletRequest request) {
+
+                return buildResponse(
+                                HttpStatus.FORBIDDEN,
+                                "Acesso negado.",
+                                request.getRequestURI());
         }
 }
