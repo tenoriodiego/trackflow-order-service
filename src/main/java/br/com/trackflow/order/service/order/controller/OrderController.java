@@ -137,7 +137,7 @@ public class OrderController {
 
                 Long createdBy = extractUserId(jwt);
 
-                Pageable pageable = createPageable(page, size);
+                Pageable pageable = createPageable(page, size, Sort.unsorted());
 
                 Page<OrderStatusHistory> history = orderService.findStatusHistory(
                                 id,
@@ -183,6 +183,14 @@ public class OrderController {
 
         private Pageable createPageable(int page, int size) {
 
+                return createPageable(
+                                page,
+                                size,
+                                Sort.by(Sort.Direction.DESC, "createdAt"));
+        }
+
+        private Pageable createPageable(int page, int size, Sort sort) {
+
                 if (page < 0) {
                         throw new IllegalArgumentException(
                                         "O número da página não pode ser negativo.");
@@ -193,9 +201,6 @@ public class OrderController {
                                         "O tamanho da página deve estar entre 1 e 100.");
                 }
 
-                return PageRequest.of(
-                                page,
-                                size,
-                                Sort.by(Sort.Direction.DESC, "createdAt"));
+                return PageRequest.of(page, size, sort);
         }
 }
